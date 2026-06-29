@@ -16,12 +16,22 @@ export async function convertHeicToJpg(
     toType: "image/jpeg",
     quality: 0.92
   });
-  const blob = Array.isArray(decoded) ? decoded[0] : decoded;
+  const blob = normalizeDecodedBlob(decoded);
 
   return {
     outputName: toJpgName(file.name),
     blob
   };
+}
+
+function normalizeDecodedBlob(decoded: Blob | Blob[]): Blob {
+  const blob = Array.isArray(decoded) ? decoded[0] : decoded;
+
+  if (!(blob instanceof Blob)) {
+    throw new Error("HEIC 디코더가 유효한 JPG 데이터를 반환하지 않았습니다.");
+  }
+
+  return blob;
 }
 
 async function defaultHeicDecoder(options: Parameters<HeicDecoder>[0]): Promise<Blob | Blob[]> {

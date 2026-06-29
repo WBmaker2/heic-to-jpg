@@ -10,8 +10,13 @@ import {
   Trash2,
   UploadCloud
 } from "lucide-react";
-import { type ChangeEvent, type DragEvent, useMemo, useRef, useState } from "react";
-import { convertHeicToJpg } from "./lib/converter";
+import {
+  type ChangeEvent,
+  type DragEvent,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import { formatFileSize } from "./lib/files";
 import {
   canDownloadZip,
@@ -32,6 +37,27 @@ const STATUS_LABELS: Record<QueueStatus, string> = {
   complete: "완료",
   error: "오류"
 };
+
+function createConversionCompleteMessage(completedCount: number, failedCount: number): string {
+  if (completedCount > 0 && failedCount > 0) {
+    return `${completedCount}개 파일 변환을 완료했고 ${failedCount}개 파일은 실패했습니다. 완료된 파일은 ZIP으로 다운로드할 수 있습니다.`;
+  }
+
+  if (completedCount > 0) {
+    return `${completedCount}개 파일 변환을 완료했습니다. ZIP으로 다운로드할 수 있습니다.`;
+  }
+
+  if (failedCount > 0) {
+    return `${failedCount}개 파일 변환에 실패했습니다. 파일을 확인한 뒤 다시 시도해 주세요.`;
+  }
+
+  return "변환할 파일이 없습니다.";
+}
+
+async function loadConverter() {
+  const { convertHeicToJpg } = await import("./lib/converter");
+  return convertHeicToJpg;
+}
 
 function App() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -70,20 +96,24 @@ function App() {
     event.target.value = "";
   }
 
-  function handleDragOver(event: DragEvent<HTMLLabelElement>) {
+  function handleDragOver(event: DragEvent<HTMLButtonElement>) {
     event.preventDefault();
     setIsDragActive(true);
   }
 
-  function handleDragLeave(event: DragEvent<HTMLLabelElement>) {
+  function handleDragLeave(event: DragEvent<HTMLButtonElement>) {
     event.preventDefault();
     setIsDragActive(false);
   }
 
-  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+  function handleDrop(event: DragEvent<HTMLButtonElement>) {
     event.preventDefault();
     setIsDragActive(false);
     handleSelectedFiles(Array.from(event.dataTransfer.files));
+  }
+
+  function openFilePicker() {
+    inputRef.current?.click();
   }
 
   async function handleConvert() {
@@ -94,26 +124,38 @@ function App() {
     const targets = rows.filter((row) => row.status === "waiting" || row.status === "error");
     setIsConverting(true);
     setMessage(`${targets.length}개 파일 변환을 시작합니다.`);
+    let completedCount = 0;
+    let failedCount = 0;
 
-    for (const row of targets) {
-      setRows((currentRows) => setRowConverting(currentRows, row.id));
+    try {
+      const convertHeicToJpg = await loadConverter();
 
-      try {
-        const converted = await convertHeicToJpg(row.file);
-        setRows((currentRows) => setRowComplete(currentRows, row.id, converted));
-      } catch (error) {
-        setRows((currentRows) =>
-          setRowError(
-            currentRows,
-            row.id,
-            error instanceof Error ? error.message : "변환에 실패했습니다."
-          )
-        );
+      for (const row of targets) {
+        setRows((currentRows) => setRowConverting(currentRows, row.id));
+
+        try {
+          const converted = await convertHeicToJpg(row.file);
+          setRows((currentRows) => setRowComplete(currentRows, row.id, converted));
+          completedCount += 1;
+        } catch (error) {
+          setRows((currentRows) =>
+            setRowError(
+              currentRows,
+              row.id,
+              error instanceof Error ? error.message : "변환에 실패했습니다."
+            )
+          );
+          failedCount += 1;
+        }
       }
+      setMessage(createConversionCompleteMessage(completedCount, failedCount));
+    } catch (error) {
+      setMessage(
+        `변환 처리 중 예기치 않은 오류가 발생했습니다. ${error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요."}`
+      );
+    } finally {
+      setIsConverting(false);
     }
-
-    setIsConverting(false);
-    setMessage("변환 작업이 끝났습니다. 완료된 파일은 ZIP으로 다운로드할 수 있습니다.");
   }
 
   async function handleDownloadZip() {
@@ -122,15 +164,26 @@ function App() {
     }
 
     setIsDownloading(true);
-    const zipBlob = await createZipFromRows(rows);
-    const url = URL.createObjectURL(zipBlob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "converted-jpg-files.zip";
-    anchor.click();
-    URL.revokeObjectURL(url);
-    setIsDownloading(false);
-    setMessage("ZIP 파일 다운로드를 시작했습니다.");
+    let url: string | null = null;
+
+    try {
+      const zipBlob = await createZipFromRows(rows);
+      url = URL.createObjectURL(zipBlob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "converted-jpg-files.zip";
+      anchor.click();
+      setMessage("ZIP 파일 다운로드를 시작했습니다.");
+    } catch (error) {
+      setMessage(
+        `ZIP 생성/다운로드 중 예기치 않은 오류가 발생했습니다. ${error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요."}`
+      );
+    } finally {
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+      setIsDownloading(false);
+    }
   }
 
   return (
@@ -149,20 +202,23 @@ function App() {
       </header>
 
       <section className="workspace" aria-label="HEIC JPG 변환 작업 영역">
-        <label
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".heic,.heif,image/heic,image/heif"
+          multiple
+          hidden
+          onChange={handleInputChange}
+        />
+        <button
           className={`upload-zone ${isDragActive ? "is-drag-active" : ""}`}
+          type="button"
+          aria-label="HEIC 파일 선택"
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
+          onClick={openFilePicker}
         >
-          <input
-            ref={inputRef}
-            className="visually-hidden"
-            type="file"
-            accept=".heic,.heif,image/heic,image/heif"
-            multiple
-            onChange={handleInputChange}
-          />
           <UploadCloud className="upload-icon" size={76} strokeWidth={1.7} aria-hidden="true" />
           <span className="upload-title">HEIC 파일을 여기에 놓으세요</span>
           <span className="upload-subtitle">여러 파일을 한 번에 JPG로 변환합니다</span>
@@ -172,13 +228,14 @@ function App() {
             파일 선택
           </span>
           <span className="upload-support">.heic 또는 .heif 파일 지원</span>
-        </label>
+        </button>
 
         <section className="queue-panel" aria-label="선택한 파일">
           <div className="queue-header">
             <h2>선택한 파일 ({summary.total})</h2>
             <span>
               완료: {summary.completed} / {summary.total} 파일
+              {summary.failed > 0 ? `, 실패: ${summary.failed}개` : ""}
             </span>
           </div>
 
@@ -215,7 +272,9 @@ function App() {
             총 {summary.total}개 파일
             {summary.total > 0 ? ` (${formatFileSize(summary.totalBytes)})` : ""}
           </strong>
-          <p>{message}</p>
+          <p aria-live="polite" aria-atomic="true">
+            {message}
+          </p>
         </div>
         <div className="actions">
           <button

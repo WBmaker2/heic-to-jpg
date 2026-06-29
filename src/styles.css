@@ -111,6 +111,7 @@ button:disabled {
 
 .upload-zone {
   display: flex;
+  width: 100%;
   min-height: 610px;
   align-items: center;
   justify-content: center;
@@ -120,16 +121,23 @@ button:disabled {
     linear-gradient(180deg, rgba(11, 99, 246, 0.055), rgba(255, 255, 255, 0.4)),
     #ffffff;
   color: #1d4ed8;
+  font: inherit;
   text-align: center;
   transition:
     border-color 160ms ease,
     background 160ms ease,
     transform 160ms ease;
+  outline: none;
 }
 
 .upload-zone,
 .status-cell {
   flex-direction: column;
+}
+
+.upload-zone:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 4px;
 }
 
 .upload-zone.is-drag-active {
@@ -197,6 +205,7 @@ button:disabled {
   color: #ffffff;
   padding: 16px 28px;
   font-size: 20px;
+  line-height: 1.2;
   font-weight: 800;
   box-shadow: 0 16px 26px rgba(11, 99, 246, 0.2);
 }
@@ -430,16 +439,6 @@ button:disabled {
 
 .spin {
   animation: spin 900ms linear infinite;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  clip-path: inset(50%);
 }
 
 @keyframes spin {

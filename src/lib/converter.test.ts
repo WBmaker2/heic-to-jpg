@@ -44,6 +44,22 @@ describe("converter", () => {
     expect(result.blob).toBe(first);
   });
 
+  it("rejects empty decoder result arrays", async () => {
+    const decoder: HeicDecoder = async () => [];
+
+    await expect(convertHeicToJpg(makeFile("empty.heic"), decoder)).rejects.toThrow(
+      "HEIC 디코더가 유효한 JPG 데이터를 반환하지 않았습니다."
+    );
+  });
+
+  it("rejects non-blob decoder results", async () => {
+    const decoder: HeicDecoder = async () => "not a blob" as unknown as Blob;
+
+    await expect(convertHeicToJpg(makeFile("invalid.heic"), decoder)).rejects.toThrow(
+      "HEIC 디코더가 유효한 JPG 데이터를 반환하지 않았습니다."
+    );
+  });
+
   it("surfaces decoder failures", async () => {
     const decoder: HeicDecoder = async () => {
       throw new Error("decode failed");
