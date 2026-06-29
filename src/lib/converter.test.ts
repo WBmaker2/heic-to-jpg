@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { convertHeicToJpg, type HeicDecoder } from "./converter";
+
+function makeFile(name: string): File {
+  return new File([new Uint8Array([1, 2, 3])], name, {
+    type: "image/heic",
+    lastModified: 1000
+  });
+}
+
+describe("converter", () => {
+  it("calls the decoder with JPEG output options", async () => {
+    const jpgBlob = new Blob(["jpg"], { type: "image/jpeg" });
+    const calls: Parameters<HeicDecoder>[0][] = [];
+    const decoder: HeicDecoder = async (options) => {
+      calls.push(options);
+      return jpgBlob;
+    };
+    const file = makeFile("IMG_0001.heic");
+
+    const result = await convertHeicToJpg(file, decoder);
+
+    expect(calls).toEqual([
+      {
+        blob: file,
+        toType: "image/jpeg",
+        quality: 0.92
+      }
+    ]);
+    expect(result).toEqual({
+      outputName: "IMG_0001.jpg",
+      blob: jpgBlob
+    });
+  });
+
+  it("uses the first blob when the decoder returns multiple blobs", async () => {
+    const first = new Blob(["first"], { type: "image/jpeg" });
+    const second = new Blob(["second"], { type: "image/jpeg" });
+    const decoder: HeicDecoder = async () => [first, second];
+
+    const result = await convertHeicToJpg(makeFile("IMG_0002.HEIF"), decoder);
+
+    expect(result.outputName).toBe("IMG_0002.jpg");
+    expect(result.blob).toBe(first);
+  });
+
+  it("surfaces decoder failures", async () => {
+    const decoder: HeicDecoder = async () => {
+      throw new Error("decode failed");
+    };
+
+    await expect(convertHeicToJpg(makeFile("broken.heic"), decoder)).rejects.toThrow(
+      "decode failed"
+    );
+  });
+});
