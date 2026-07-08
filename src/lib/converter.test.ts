@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { convertHeicToJpg, type HeicDecoder } from "./converter";
+import {
+  convertHeicToJpg,
+  getConversionErrorMessage,
+  type HeicDecoder
+} from "./converter";
 
 function makeFile(name: string): File {
   return new File([new Uint8Array([1, 2, 3])], name, {
@@ -68,5 +72,60 @@ describe("converter", () => {
     await expect(convertHeicToJpg(makeFile("broken.heic"), decoder)).rejects.toThrow(
       "decode failed"
     );
+  });
+
+  it("tries the fallback decoder when the primary decoder fails", async () => {
+    const jpgBlob = new Blob(["fallback jpg"], { type: "image/jpeg" });
+    const file = makeFile("IMG_0003.heic");
+    const fallbackCalls: Parameters<HeicDecoder>[0][] = [];
+    const primaryDecoder: HeicDecoder = async () => {
+      throw "ERR_LIBHEIF: primary decoder failed";
+    };
+    const fallbackDecoder: HeicDecoder = async (options) => {
+      fallbackCalls.push(options);
+      return jpgBlob;
+    };
+
+    const result = await convertHeicToJpg(file, {
+      primaryDecoder,
+      fallbackDecoder
+    });
+
+    expect(result).toEqual({
+      outputName: "IMG_0003.jpg",
+      blob: jpgBlob
+    });
+    expect(fallbackCalls).toEqual([
+      {
+        blob: file,
+        toType: "image/jpeg",
+        quality: 0.92
+      }
+    ]);
+  });
+
+  it("includes both decoder errors when fallback conversion also fails", async () => {
+    const primaryDecoder: HeicDecoder = async () => {
+      throw "ERR_LIBHEIF: primary decoder failed";
+    };
+    const fallbackDecoder: HeicDecoder = async () => {
+      throw new Error("fallback decoder failed");
+    };
+
+    await expect(
+      convertHeicToJpg(makeFile("broken.heic"), {
+        primaryDecoder,
+        fallbackDecoder
+      })
+    ).rejects.toThrow(
+      "HEIC 변환에 실패했습니다. 1차 오류: ERR_LIBHEIF: primary decoder failed / 2차 오류: fallback decoder failed"
+    );
+  });
+
+  it("formats non-Error decoder failures for display", () => {
+    expect(getConversionErrorMessage("ERR_LIBHEIF: format not supported")).toBe(
+      "ERR_LIBHEIF: format not supported"
+    );
+    expect(getConversionErrorMessage({ errorMsg: "worker failed" })).toBe("worker failed");
   });
 });

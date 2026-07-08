@@ -17,6 +17,7 @@ import {
   useRef,
   useState
 } from "react";
+import { getConversionErrorMessage } from "./lib/conversionError";
 import { formatFileSize } from "./lib/files";
 import {
   canDownloadZip,
@@ -142,7 +143,7 @@ function App() {
             setRowError(
               currentRows,
               row.id,
-              error instanceof Error ? error.message : "변환에 실패했습니다."
+              getConversionErrorMessage(error)
             )
           );
           failedCount += 1;
@@ -151,7 +152,7 @@ function App() {
       setMessage(createConversionCompleteMessage(completedCount, failedCount));
     } catch (error) {
       setMessage(
-        `변환 처리 중 예기치 않은 오류가 발생했습니다. ${error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요."}`
+        `변환 처리 중 예기치 않은 오류가 발생했습니다. ${getConversionErrorMessage(error)}`
       );
     } finally {
       setIsConverting(false);
