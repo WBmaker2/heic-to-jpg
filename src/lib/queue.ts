@@ -125,6 +125,10 @@ export function canDownloadZip(rows: QueueRow[]): boolean {
   return rows.some((row) => row.status === "complete" && row.outputBlob);
 }
 
+export function canResetQueue(rows: QueueRow[]): boolean {
+  return rows.length > 0;
+}
+
 function updateRow(
   rows: QueueRow[],
   id: string,

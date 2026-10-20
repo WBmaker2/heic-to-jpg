@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Loader2,
   Play,
+  RotateCcw,
   ShieldCheck,
   Trash2,
   UploadCloud
@@ -21,6 +22,7 @@ import { getConversionErrorMessage } from "./lib/conversionError";
 import { formatFileSize } from "./lib/files";
 import {
   canDownloadZip,
+  canResetQueue,
   canStartConversion,
   createRowsFromFiles,
   removeRow,
@@ -187,6 +189,19 @@ function App() {
     }
   }
 
+  function handleReset() {
+    if (isConverting || isDownloading || !canResetQueue(rows)) {
+      return;
+    }
+
+    setRows([]);
+    setIsDragActive(false);
+    if (inputRef.current) {
+      inputRef.current.value = "";
+    }
+    setMessage("HEIC 또는 HEIF 파일을 추가해 주세요.");
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -295,6 +310,16 @@ function App() {
           >
             <Download size={22} />
             ZIP 다운로드 ({summary.completed})
+          </button>
+          <button
+            className="reset-action"
+            type="button"
+            aria-label="목록 초기화"
+            disabled={isConverting || isDownloading || !canResetQueue(rows)}
+            onClick={handleReset}
+          >
+            <RotateCcw size={22} />
+            초기화
           </button>
         </div>
       </section>

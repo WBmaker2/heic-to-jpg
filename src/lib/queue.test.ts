@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canDownloadZip,
+  canResetQueue,
   canStartConversion,
   createRowsFromFiles,
   removeRow,
@@ -130,5 +131,24 @@ describe("queue helpers", () => {
     expect(removeRow(rows, rows[0].id).map((row) => row.fileName)).toEqual([
       "IMG_0002.heic"
     ]);
+  });
+
+  it("allows reset whenever rows exist regardless of status", () => {
+    expect(canResetQueue([])).toBe(false);
+
+    const base = createRowsFromFiles([
+      makeFile("IMG_0001.heic", 2000),
+      makeFile("IMG_0002.heic", 3000)
+    ]).rows;
+    expect(canResetQueue(base)).toBe(true);
+
+    const withComplete = setRowComplete(base, base[0].id, {
+      blob: new Blob(["jpg"], { type: "image/jpeg" }),
+      outputName: "IMG_0001.jpg"
+    });
+    expect(canResetQueue(withComplete)).toBe(true);
+
+    const withError = setRowError(withComplete, base[1].id, "실패");
+    expect(canResetQueue(withError)).toBe(true);
   });
 });
